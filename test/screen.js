@@ -60,7 +60,7 @@ const assert = require('assert'), open = require('./fake');
   await tab('kids'); assert.equal(await count(), 3);
   await p.click('[aria-label*="nosignal"]:has-text("영상 숨기기")'); assert.equal(await count(), 2);
   await tab('manage'); assert.ok(await p.isHidden('#chips') && await p.isHidden('#search')); await noScroll();
-  assert.match(await box().textContent(), /아이용 2 · 확인 필요 0 · 제외 2/);
+  assert.match(await box().textContent(), /아이용 2 · 확인 필요 0 · 제외 3 \(.*숨긴 영상 1/);
   assert.match(await p.textContent('#hiddenList'), /nosignal/);
   // 다시 열어도 설정이 남음
   await p.waitForFunction(() => JSON.parse(localStorage.settings).hidden.length === 1);
@@ -73,6 +73,13 @@ const assert = require('assert'), open = require('./fake');
   await tab('manage'); await p.check('#onlyAllowed'); await tab('kids'); assert.equal(await count(), 0);
   await tab('manage'); await p.uncheck('#onlyAllowed'); await p.click('text=처음 단어로'); assert.match(await p.inputValue('#goodWords'), /핑크퐁/);
   await p.evaluate(() => scrollTo(0, 0)); await shot('manage', true);
+  // 아동용 표시가 없는 채널: 아이 허용으로는 안 나오고 안내가 나옴, 모두 허용이면 나옴(연령 제한은 계속 제외)
+  await p.evaluate(() => { localStorage.grown = 1; }); await p.click('#btnRefresh'); await idle();
+  const g = p.locator('#channels .row', { has: p.getByText('채널 2', { exact: true }) });
+  await g.getByLabel('아이 허용').check(); assert.match(await g.textContent(), /아이용 0 .*아동용 표시 없음 1/); assert.ok(await g.locator('.hint').isVisible());
+  await p.evaluate(() => scrollTo(0, 0)); await noScroll(); await shot('hint');
+  await g.getByLabel('모두 허용').check(); assert.match(await g.textContent(), /아이용 1 · 확인 필요 0 · 제외 1 \(연령 제한 1\)/); assert.equal(await g.locator('.hint').count(), 0);
+  await tab('kids'); await p.waitForSelector('#list .video:has-text("grown")'); assert.match(await p.textContent('#list'), /모두 허용한 채널/); await tab('manage');
   // 저장 실패: 되돌리고 알림
   await p.waitForTimeout(300); await p.evaluate(() => { fail.save = 1; });
   await box().getByLabel('아이 허용').check(); await p.waitForSelector('#notice:has-text("되돌렸습니다")');

@@ -107,7 +107,7 @@ function parseDuration_(s) {
 // ---------- 부모 설정 (내 계정에 저장해 기기끼리 함께 씁니다) ----------
 
 /**
- * { channels: {채널ID: 'allow'|'block'}, hidden: [영상ID], words: {bad:[], good:[]} 또는 null(기본 단어), onlyAllowed: 허용한 채널만 }
+ * { channels: {채널ID: 'allow'(아이 허용)|'all'(모두 허용)|'block'(아이 차단)}, hidden: [영상ID], words: {bad:[], good:[]} 또는 null(기본 단어), onlyAllowed: 허용한 채널만 }
  */
 function getSettings() {
   var all = PropertiesService.getUserProperties().getProperties(), text = '';
@@ -135,7 +135,7 @@ function changeSettings(change) {
 function applyChange_(s, c) {
   var next = JSON.parse(JSON.stringify(s));
   if (c.type === 'channel') {
-    if (c.value === 'allow' || c.value === 'block') next.channels[c.id] = c.value;
+    if (c.value === 'allow' || c.value === 'all' || c.value === 'block') next.channels[c.id] = c.value;
     else delete next.channels[c.id];
   } else if (c.type === 'hide') {
     next.hidden = next.hidden.filter(function (id) { return id !== c.id; });

@@ -81,6 +81,9 @@ test('아이용 판정: 위에서부터 차례로', () => {
     is(j(o, allow), 'no', '허용한 채널이어도 제외: ' + why);
   is(j({}, { ...allow, hidden: ['v'] }), 'no', '숨긴 영상');
   is(j({ title: '동요' }, block), 'no', '차단한 채널');
+  const all = { channels: { A: 'all' } };
+  is(j({ kids: false }, all), 'pass', '모두 허용: 아동용 표시 없음'); is(j({ kids: null, title: '좀비' }, { ...all, onlyAllowed: true }), 'pass', '모두 허용: 단어와 상관없음');
+  for (const [o, s] of [[{ sec: 30, w: 405 }, all], [{ adult: true }, all], [{ embed: false }, all], [{}, { ...all, hidden: ['v'] }]]) is(j({ kids: false, ...o }, s), 'no', '모두 허용이어도 제외');
   is(j({ title: '좀비 동요' }, allow), 'pass', '허용한 채널에는 단어를 쓰지 않음');
   is(j({ title: '좀비 동요' }), 'no', '빼는 단어가 유아 단어보다 먼저');
   is(j({ title: '마인 크래프트 동요' }), 'no', '띄어 쓴 단어');
@@ -103,7 +106,7 @@ test('설정 저장: 나눠 담고 합치기, 화면과 서버 규칙이 같음'
   let local = plain(ctx.getSettings());
   assert.deepEqual(local, S());
   const changes = [
-    { type: 'channel', id: 'A', value: 'allow' }, { type: 'channel', id: 'B', value: 'block' }, { type: 'channel', id: 'A', value: 'auto' },
+    { type: 'channel', id: 'A', value: 'allow' }, { type: 'channel', id: 'B', value: 'block' }, { type: 'channel', id: 'C', value: 'all' }, { type: 'channel', id: 'C', value: 'auto' }, { type: 'channel', id: 'D', value: 'all' }, { type: 'channel', id: 'A', value: 'auto' },
     { type: 'hide', id: 'v1', value: true }, { type: 'hide', id: 'v1', value: true }, { type: 'hide', id: 'v2', value: true }, { type: 'hide', id: 'v1', value: false },
     { type: 'words', value: { bad: Array.from({ length: 2000 }, (_, i) => '가나다' + i), good: [] } }, { type: 'onlyAllowed', value: true }
   ];
@@ -115,7 +118,7 @@ test('설정 저장: 나눠 담고 합치기, 화면과 서버 규칙이 같음'
   assert.ok(Number(props.count) > 1);
   ctx.changeSettings({ type: 'words', value: null });
   assert.equal(props.count, '1'); assert.equal(props.part1, undefined);
-  assert.deepEqual(plain(ctx.getSettings()), S({ channels: { B: 'block' }, hidden: ['v2'], onlyAllowed: true }));
+  assert.deepEqual(plain(ctx.getSettings()), S({ channels: { B: 'block', D: 'all' }, hidden: ['v2'], onlyAllowed: true }));
   assert.throws(() => ctx.changeSettings({ type: '?' }));
 });
 test('단어 나누기', () => assert.deepEqual(plain(ctx.splitWords(' 가, 나\n\n가,,다 ')), ['가', '나', '다']));
@@ -138,4 +141,9 @@ test('섞기: 같은 씨앗이면 같은 순서, 새 영상이 끼어도 나머�
   // 치우침 없이 섞이는지: 어떤 영상이든 맨 앞 10칸에 약 20% 비율로 옴
   const hit = {}; for (let s = 0; s < 2000; s++) ids(list, 's' + s).slice(0, 10).forEach(x => { hit[x] = (hit[x] || 0) + 1; });
   for (const x of list) assert.ok(hit[x.v.id] > 300 && hit[x.v.id] < 500, x.v.id + ' ' + hit[x.v.id]);
+});
+test('제외 이유 세기', () => {
+  const v = o => ({ id: 'v', title: '블록', desc: '', sec: 300, w: 1280, h: 720, kids: true, adult: false, embed: true, live: 'none', ...o });
+  const n = plain(ctx.countKids([v(), v({ title: '동요' }), v({ kids: false }), v({ kids: null }), v({ title: '좀비' }), v({ title: '귀신' }), v({ kids: false }), v({ sec: 9, w: 405 }), v({ live: 'upcoming' })], { id: 'A', name: '가' }, S()));
+  assert.deepEqual(n, { pass: 1, ask: 1, no: 6, why: [['아동용 표시 없음', 3], ['빼는 단어', 2], ['쇼츠', 1]] });
 });
