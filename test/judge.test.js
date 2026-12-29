@@ -128,3 +128,14 @@ test('재생 화면 아래 목록: 지금 채널부터 번갈아, 지금 영상�
   assert.deepEqual(ids(x('z', 'Z'), 3), ['b1', 'a1', 'c1'], '목록에 없는 채널');
   assert.deepEqual(plain(ctx.nextVideos([], x('a', 'A'), 5)), []);
 });
+test('섞기: 같은 씨앗이면 같은 순서, 새 영상이 끼어도 나머지 순서 유지', () => {
+  const list = Array.from({ length: 50 }, (_, i) => ({ v: { id: 'vid' + i } }));
+  const ids = (l, s) => plain(ctx.shuffle(l, s).map(x => x.v.id)), a = ids(list, '0.1');
+  assert.deepEqual(ids(list.slice().reverse(), '0.1'), a);
+  assert.deepEqual(a.slice().sort(), list.map(x => x.v.id).sort(), '빠지거나 겹치지 않음');
+  assert.notDeepEqual(ids(list, '0.2'), a);
+  assert.deepEqual(ids(list.concat({ v: { id: 'new' } }), '0.1').filter(x => x !== 'new'), a);
+  // 치우침 없이 섞이는지: 어떤 영상이든 맨 앞 10칸에 약 20% 비율로 옴
+  const hit = {}; for (let s = 0; s < 2000; s++) ids(list, 's' + s).slice(0, 10).forEach(x => { hit[x] = (hit[x] || 0) + 1; });
+  for (const x of list) assert.ok(hit[x.v.id] > 300 && hit[x.v.id] < 500, x.v.id + ' ' + hit[x.v.id]);
+});
