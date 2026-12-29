@@ -34,7 +34,7 @@ module.exports = async (opts = {}) => {
       changeSettings: c => { if (fail.save) throw new Error('저장 오류'); const s = applyChange(getS(), c); localStorage.settings = JSON.stringify(s); return s; },
       getSubscriptions: () => { if (fail.subs) throw new Error('한도 초과'); return Array.from({ length: 12 }, (_, i) => ({ id: 'UC' + i, name: '채널 ' + i, pic: i % 2 ? 'https://yt3.test/' + i : '' })); },
       getUploads: ids => { if (fail.once) { fail.once = 0; throw new Error('잠깐 오류'); }
-        return ids.map(id => id === fail.channel ? { id, error: '오류', videos: [] } : { id, error: '', videos: id === 'UC0' ? special : Array.from({ length: 10 }, (_, i) => v(id + '-' + i, i + 1)) }); }
+        return ids.map(id => id === fail.channel ? { id, error: '오류', videos: [] } : { id, error: '', videos: id === 'UC0' ? special : id === 'UC2' && localStorage.grown ? [v('grown', 0.4, { kids: false }), v('grown2', 0.5, { kids: false, adult: true })] : Array.from({ length: 10 }, (_, i) => v(id + '-' + i, i + 1)) }); }
     };
     const runner = (ok, bad) => new Proxy({}, { get: (_, k) => k === 'withSuccessHandler' ? f => runner(f, bad) : k === 'withFailureHandler' ? f => runner(ok, f)
       : (...a) => setTimeout(() => { calls.push(k); let r; try { r = api[k](...a); } catch (e) { return bad(e); } ok(r); }, 10) });
