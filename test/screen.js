@@ -2,6 +2,7 @@
 const assert = require('assert'), open = require('./fake');
 (async () => {
   const { b, p, errs, seen, idle, noScroll, ended, frame, playing, shot } = await open();
+  const count0 = () => p.locator('#next .video').count();
   const chip = n => p.click(`#chips button:has-text("${n}") >> nth=0`);
 
   // 처음 열기: 한 번 실패해도 다시 시도해서 모두 받음
@@ -10,29 +11,31 @@ const assert = require('assert'), open = require('./fake');
   assert.equal(await p.textContent('#status'), '영상 114개 · 쇼츠 제외');
   assert.ok(await p.isHidden('#notice'));
   assert.equal(await p.evaluate(() => calls.filter(x => x === 'getUploads').length), 3, '10개씩 2번 + 재시도 1번');
-  assert.equal(await p.locator('.video').count(), 60);
-  assert.match(await p.textContent('.video >> nth=0'), /생방송.*<b>영상/, '최신순, 제목은 글자 그대로');
+  assert.equal(await p.locator('#list .video').count(), 60);
+  assert.match(await p.textContent('#list .video >> nth=0'), /생방송.*<b>영상/, '최신순, 제목은 글자 그대로');
   await noScroll(); await shot('list');
-  await p.click('#more'); assert.equal(await p.locator('.video').count(), 114); assert.ok(await p.isHidden('#more'));
+  await p.click('#more'); assert.equal(await p.locator('#list .video').count(), 114); assert.ok(await p.isHidden('#more'));
 
   // 필터와 검색
-  await chip('채널 0'); assert.equal(await p.locator('.video').count(), 4);
-  await p.fill('#search', 'short'); assert.equal(await p.locator('.video').count(), 0); assert.ok(await p.isVisible('#empty'));
+  await chip('채널 0'); assert.equal(await p.locator('#list .video').count(), 4);
+  await p.fill('#search', 'short'); assert.equal(await p.locator('#list .video').count(), 0); assert.ok(await p.isVisible('#empty'));
   await p.fill('#search', '');
 
-  // 재생: 끝남 신호가 있어도 없어도 닫힘
+  // 재생: 끝남 신호가 있어도 없어도 플레이어를 치우고, 아래 목록은 남음
   for (const n of ['nosignal', '아주 긴']) {
-    await p.click(`.video:has-text("${n}")`);
+    await p.click(`#list .video:has-text("${n}")`);
     await playing(); await noScroll();
     assert.equal(seen.referer, 'https://app.test/');
     if (n !== 'nosignal') await shot('player');
-    await ended(); await p.waitForSelector('#player', { state: 'hidden' });
-    assert.equal(await p.locator('iframe').count(), 0);
+    assert.equal(await count0(), 40);
+    await ended(); await p.waitForSelector('#end'); assert.equal(await p.locator('iframe').count(), 0);
+    if (n === 'nosignal') { await p.click('text=다시 보기'); await playing(); assert.equal(await p.locator('#end').count(), 0); }
+    await p.click('#btnClose'); assert.ok(await p.isHidden('#player'));
   }
-  await p.click('.video:has-text("nosignal")'); await playing();
+  await p.click('#list .video:has-text("nosignal")'); await playing();
   await frame().evaluate(() => window.err());
   await p.waitForSelector('#playMsg:has-text("153")'); await p.keyboard.press('Escape'); assert.ok(await p.isHidden('#player'));
-  await p.click('.video:has-text("blocked")'); assert.equal(await p.locator('iframe').count(), 0);
+  await p.click('#list .video:has-text("blocked")'); assert.equal(await p.locator('iframe').count(), 0);
   assert.match(await p.getAttribute('#openYt', 'href'), /watch\?v=blocked$/); await p.click('#btnClose');
 
   // 다시 열기: 저장된 목록을 쓰고 서버를 부르지 않음
@@ -44,12 +47,12 @@ const assert = require('assert'), open = require('./fake');
   assert.equal(await p.textContent('#status'), '영상 114개 · 쇼츠 제외');
   // 구독 목록 실패: 저장된 목록 유지
   await p.evaluate(() => { fail.subs = 1; });
-  await p.click('#btnRefresh'); await p.waitForSelector('#notice:has-text("한도 초과")'); assert.equal(await p.locator('.video').count(), 60);
+  await p.click('#btnRefresh'); await p.waitForSelector('#notice:has-text("한도 초과")'); assert.equal(await p.locator('#list .video').count(), 60);
 
   // 3단계: 아이용. 채널 0은 단어가 없어 모두 '확인 필요'(생방송 포함, 재생 불가는 제외)
   await p.evaluate(() => { fail.subs = 0; });
   await p.click('#btnRefresh'); await idle();
-  const tab = n => p.click(`[data-tab=${n}]`), count = () => p.locator('.video').count(), box = () => p.locator('#channels .row', { hasText: '채널 0' });
+  const tab = n => p.click(`[data-tab=${n}]`), count = () => p.locator('#list .video').count(), box = () => p.locator('#channels .row', { hasText: '채널 0' });
   await tab('kids'); assert.equal(await count(), 0); assert.match(await p.textContent('#empty'), /채널을 허용/);
   assert.equal(await p.textContent('#askCount'), '99+');
   await tab('ask'); await chip('채널 0'); assert.equal(await count(), 3); await noScroll(); await shot('ask');

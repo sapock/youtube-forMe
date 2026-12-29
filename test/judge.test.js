@@ -119,3 +119,12 @@ test('설정 저장: 나눠 담고 합치기, 화면과 서버 규칙이 같음'
   assert.throws(() => ctx.changeSettings({ type: '?' }));
 });
 test('단어 나누기', () => assert.deepEqual(plain(ctx.splitWords(' 가, 나\n\n가,,다 ')), ['가', '나', '다']));
+test('재생 화면 아래 목록: 지금 채널부터 번갈아, 지금 영상은 제외', () => {
+  const x = (id, channelId) => ({ v: { id }, channelId });
+  const list = [x('b1', 'B'), x('a1', 'A'), x('b2', 'B'), x('a2', 'A'), x('b3', 'B'), x('c1', 'C')];
+  const ids = (cur, max) => plain(ctx.nextVideos(list, cur, max).map(o => o.v.id));
+  assert.deepEqual(ids(x('a1', 'A'), 40), ['a2', 'b1', 'c1', 'b2', 'b3']);
+  assert.deepEqual(ids(x('a1', 'A'), 2), ['a2', 'b1']);
+  assert.deepEqual(ids(x('z', 'Z'), 3), ['b1', 'a1', 'c1'], '목록에 없는 채널');
+  assert.deepEqual(plain(ctx.nextVideos([], x('a', 'A'), 5)), []);
+});
