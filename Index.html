@@ -13,6 +13,9 @@
   .bar { display:flex; align-items:center; gap:8px; }
   h1 { font-size:19px; margin:0; flex:1; }
   .tools { margin-top:8px; }
+  nav { display:flex; gap:4px; margin-top:8px; }
+  nav button { flex:1 1 auto; padding:8px 4px; font-size:15px; white-space:nowrap; }
+  nav button[aria-pressed=true] { background:var(--main); border-color:var(--main); color:var(--card); font-weight:600; }
   button, select, input, .btn { font:inherit; min-height:44px; padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--text); }
   button, .btn { cursor:pointer; }
   .btn { display:inline-flex; align-items:center; text-decoration:none; }
@@ -30,6 +33,20 @@
   .len { position:absolute; right:6px; bottom:6px; padding:1px 6px; border-radius:4px; background:rgba(0,0,0,.8); color:#fff; font-size:13px; }
   .title { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; margin-top:8px; font-weight:600; }
   .meta { display:block; }
+  .acts { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .acts button { font-size:14px; padding:8px 10px; }
+  #manage { max-width:720px; }
+  #manage h2 { font-size:18px; margin:28px 0 4px; }
+  #manage h2:first-child { margin-top:0; }
+  .row { border-bottom:1px solid var(--line); padding:12px 0; }
+  .row b { display:block; }
+  .pick { display:flex; gap:6px; margin:8px 0 0; padding:0; border:0; }
+  .pick label { flex:1; display:flex; align-items:center; justify-content:center; gap:4px; min-height:44px; padding:6px 4px; border:1px solid var(--line); border-radius:8px; background:var(--card); font-size:15px; cursor:pointer; }
+  .pick label:has(:checked) { border-color:var(--main); box-shadow:inset 0 0 0 1px var(--main); font-weight:600; }
+  .pick input, .check input { flex:none; width:18px; min-height:18px; height:18px; margin:0; padding:0; accent-color:var(--main); }
+  .check { display:flex; align-items:center; gap:10px; min-height:44px; cursor:pointer; }
+  .words { display:block; margin-top:12px; font-weight:600; }
+  textarea { display:block; width:100%; min-height:110px; margin-top:4px; padding:10px; font:inherit; font-weight:400; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--text); }
   #empty { text-align:center; padding:48px 0; margin:0; }
   #more { display:block; margin:24px auto 0; }
   #player { position:fixed; inset:0; z-index:2; overflow:auto; background:var(--bg); padding:12px 16px; }
@@ -44,7 +61,13 @@
 <body>
 <header><div class="wrap">
   <div class="bar"><h1>우리집 유튜브</h1><button id="btnRefresh">새로고침</button></div>
-  <div class="bar tools">
+  <nav aria-label="화면 고르기">
+    <button data-tab="all">전체</button>
+    <button data-tab="kids">아이용</button>
+    <button data-tab="ask">확인 필요</button>
+    <button data-tab="manage">채널 관리</button>
+  </nav>
+  <div class="bar tools" id="tools">
     <select id="channel" aria-label="채널 고르기"><option value="">모든 채널</option></select>
     <input id="search" type="search" placeholder="제목 검색" aria-label="제목 검색">
   </div>
@@ -55,6 +78,22 @@
   <div id="list"></div>
   <p id="empty" class="sub" hidden></p>
   <button id="more" hidden>더 보기</button>
+  <div id="manage" hidden>
+    <h2>채널별 설정</h2>
+    <p class="sub">어떤 채널이든 유튜브에 "아동용"으로 표시된 영상만 아이용에 나옵니다. "아동용"에는 초등 고학년용도 들어 있으니, 허용하기 전에 채널을 한 번 살펴봐 주세요.</p>
+    <div id="channels"></div>
+    <h2>아이용 기준</h2>
+    <label class="check"><input type="checkbox" id="onlyAllowed"> 허용한 채널만 아이용에 보여주기</label>
+    <p class="sub">끄면 "자동 판정" 채널의 영상도 아래 단어로 골라 보여줍니다. 자동 판정은 틀릴 수 있습니다.</p>
+    <form id="wordForm">
+      <label class="words">빼는 단어 (제목에 있으면 제외)<textarea id="badWords"></textarea></label>
+      <label class="words">유아 단어 (제목, 채널 이름, 설명에 있으면 통과)<textarea id="goodWords"></textarea></label>
+      <p class="sub">쉼표나 줄바꿈으로 나눠 적어 주세요. "자동 판정" 채널에만 쓰입니다.</p>
+      <div class="acts"><button type="submit">단어 저장</button><button type="button" id="btnWordsReset">처음 단어로 되돌리기</button></div>
+    </form>
+    <h2>숨긴 영상</h2>
+    <div id="hiddenList"></div>
+  </div>
 </main>
 
 <div id="player" role="dialog" aria-modal="true" aria-labelledby="playTitle" hidden><div>
@@ -76,15 +115,79 @@
     return v.sec <= SHORT_UNKNOWN_SEC || !!v.tag;
   }
 
-  /** 저장된 자료에서 화면에 보일 영상을 최신순으로 뽑습니다. 쇼츠와 아직 시작 안 한 예정 영상은 뺍니다. */
-  function pickVideos(data, channelId, text) {
+  // 자동 판정에 쓰는 처음 단어. 화면의 채널 관리에서 바꿀 수 있습니다
+  var DEFAULT_WORDS = {
+    bad: ['공포', '괴담', '좀비', '귀신', '호러', '무서운', '마인크래프트', '로블록스', '초등', 'horror', 'scary', 'zombie', 'minecraft', 'roblox'],
+    good: ['유아', '아기', '동요', '자장가', '율동', '어린이집', '유치원', '누리과정', '뽀로로', '핑크퐁', '타요', 'nursery', 'toddler', 'preschool']
+  };
+
+  function findWord(text, words) {
+    text = text.normalize('NFC').toLowerCase();
+    return words.filter(function (w) { return w && text.indexOf(w.normalize('NFC').toLowerCase()) >= 0; })[0] || '';
+  }
+
+  /**
+   * 아이가 봐도 되는지 판정합니다. 위에서부터 차례로 적용합니다.
+   * result: pass(아이용), ask(부모 확인 필요), no(제외) / why: 화면에 보여줄 이유
+   */
+  function judgeKids(v, channel, settings) {
+    function r(result, why) { return { result: result, why: why }; }
+    if (isShort(v)) return r('no', '쇼츠');
+    if (v.adult) return r('no', '연령 제한');
+    if (!v.embed) return r('no', '앱 안에서 볼 수 없음');
+    if (settings.hidden.indexOf(v.id) >= 0) return r('no', '숨긴 영상');
+    var choice = settings.channels[channel.id];
+    if (choice === 'block') return r('no', '차단한 채널');
+    if (v.kids !== true) return r('no', '아동용 표시 없음');
+    if (choice === 'allow') return r('pass', '허용한 채널');
+    var words = settings.words || DEFAULT_WORDS;
+    // 빼는 단어는 '마인 크래프트'처럼 띄어 쓴 것도 찾습니다
+    var bad = findWord(v.title, words.bad) || findWord(v.title.replace(/\s+/g, ''), words.bad);
+    if (bad) return r('no', '빼는 단어: ' + bad);
+    if (settings.onlyAllowed) return r('ask', '허용하지 않은 채널');
+    var good = findWord(v.title + '\n' + channel.name + '\n' + (v.desc || ''), words.good);
+    return good ? r('pass', '자동 판정: ' + good) : r('ask', '유아 단어 없음');
+  }
+
+  /** Code.gs의 applyChange_와 같은 규칙입니다. 한쪽을 고치면 다른 쪽도 고쳐야 합니다(테스트가 비교합니다). */
+  function applyChange(s, c) {
+    var next = JSON.parse(JSON.stringify(s));
+    if (c.type === 'channel') {
+      if (c.value === 'allow' || c.value === 'block') next.channels[c.id] = c.value;
+      else delete next.channels[c.id];
+    } else if (c.type === 'hide') {
+      next.hidden = next.hidden.filter(function (id) { return id !== c.id; });
+      if (c.value) next.hidden.push(c.id);
+    } else if (c.type === 'words') {
+      next.words = c.value;
+    } else if (c.type === 'onlyAllowed') {
+      next.onlyAllowed = !!c.value;
+    } else {
+      throw new Error('알 수 없는 설정입니다: ' + c.type);
+    }
+    return next;
+  }
+
+  /** '가, 나\n다' → ['가','나','다'] (빈칸과 중복은 뺍니다) */
+  function splitWords(text) {
+    return text.split(/[,\n]/).map(function (w) { return w.trim(); })
+      .filter(function (w, i, a) { return w && a.indexOf(w) === i; });
+  }
+
+  /**
+   * 저장된 자료에서 화면에 보일 영상을 최신순으로 뽑습니다. 쇼츠와 아직 시작 안 한 예정 영상은 뺍니다.
+   * result('pass' 또는 'ask')를 주면 아이용 판정이 그 결과인 영상만 뽑습니다.
+   */
+  function pickVideos(data, channelId, text, result, settings) {
     var q = String(text || '').trim().toLowerCase(), out = [];
     data.channels.forEach(function (c) {
       if (channelId && c.id !== channelId) return;
       (data.videos[c.id] || []).forEach(function (v) {
         if (isShort(v) || v.live === 'upcoming') return;
         if (q && v.title.toLowerCase().indexOf(q) < 0) return;
-        out.push({ v: v, channel: c.name });
+        var j = result ? judgeKids(v, c, settings) : null;
+        if (j && j.result !== result) return;
+        out.push({ v: v, channel: c.name, channelId: c.id, why: j ? j.why : '' });
       });
     });
     return out.sort(function (a, b) { return a.v.at < b.v.at ? 1 : a.v.at > b.v.at ? -1 : 0; });
@@ -112,10 +215,13 @@
   var BATCH = 10;                         // 서버에 한 번에 맡기는 채널 수
   var FRESH_MS = 10 * 60 * 1000;          // 이보다 오래된 목록이면 열 때 새로 받습니다
   var PLAYER = 'https://www.youtube-nocookie.com';
-  var CACHE_KEY = 'feed-v1';
+  var CACHE_KEY = 'feed-v2', SETTINGS_KEY = 'settings';
   var $ = function (id) { return document.getElementById(id); };
   var data = null;                        // { at, channels:[{id,name}], videos:{채널ID:[영상]} }
-  var shown = PAGE, busy = false;
+  var shown = PAGE, busy = false, tab = 'all';
+  var saved = null;                       // 서버에 저장된 부모 설정. 아직 못 받았으면 null
+  var pending = [];                       // 저장 중인 변경. 화면에는 먼저 반영합니다
+  var RESULT = { kids: 'pass', ask: 'ask' };
 
   // ---------- 서버 호출 (동시에 4개까지, 실패하면 2번 더) ----------
   function call(fn) {
@@ -159,6 +265,32 @@
   }
   function cacheGet(k) { return store('readonly', function (s) { return s.get(k); }); }
   function cacheSet(k, v) { return store('readwrite', function (s) { return s.put(v, k); }); }
+
+  // ---------- 부모 설정 ----------
+  function settings() { return saved && pending.reduce(applyChange, saved); }
+  function gotSettings(s) { saved = s; cacheSet(SETTINGS_KEY, s); }
+  function loadSettings() {
+    var before = pending.length;
+    return queued('getSettings').then(function (s) {
+      if (!before && !pending.length) gotSettings(s);   // 저장 중이면 저장 결과가 더 새것입니다
+      render();
+    }, function (e) {
+      notice('부모 설정을 불러오지 못했습니다. ' + (saved ? '전에 받은 설정을 씁니다.' : '새로고침을 눌러 주세요.') + ' (' + (e && e.message || e) + ')');
+      render();
+    });
+  }
+  var saving = Promise.resolve();
+  function change(c) {
+    pending.push(c);
+    render();
+    saving = saving.then(function () { return queued('changeSettings', c); }).then(function (s) {   // 누른 순서대로 하나씩 저장
+      pending.shift(); gotSettings(s); render();
+    }, function (e) {
+      pending.shift();
+      notice('저장하지 못해 되돌렸습니다. 다시 해 주세요. (' + (e && e.message || e) + ')');
+      render();
+    });
+  }
 
   // ---------- 새로 받기 ----------
   function refresh() {
@@ -220,12 +352,28 @@
     sel.value = data.channels.some(function (c) { return c.id === now; }) ? now : '';
   }
   function render() {
+    document.querySelectorAll('[data-tab]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.tab === tab)); });
+    $('tools').hidden = tab === 'manage';
     if (!data) { $('empty').hidden = true; if (!busy) status(''); return; }
+    var key = document.activeElement && document.activeElement.dataset.key;   // 다시 그려도 누른 자리를 유지합니다
+    var ask = saved ? pickVideos(data, '', '', 'ask', settings()).length : 0;
+    document.querySelector('[data-tab=ask]').textContent = '확인 필요' + (ask ? ' ' + ask : '');
     renderChannels(); renderList();
+    if (key) { var again = document.querySelector('[data-key="' + key + '"]'); if (again) again.focus({ preventScroll: true }); }
   }
   function renderList() {
     if (!data) return;
-    var list = pickVideos(data, $('channel').value, $('search').value), now = Date.now();
+    var manage = tab === 'manage', needs = tab !== 'all' && !saved;   // 설정 없이는 아이용을 정할 수 없습니다
+    $('manage').hidden = !manage || needs;
+    if (manage || needs) {
+      $('list').replaceChildren(); $('more').hidden = true;
+      $('empty').hidden = !needs;
+      $('empty').textContent = '부모 설정을 불러오는 중이거나 불러오지 못했습니다.';
+      if (!busy) status(manage && !needs ? '구독 채널 ' + data.channels.length + '개' : '');
+      if (manage && !needs) renderManage();
+      return;
+    }
+    var list = pickVideos(data, $('channel').value, $('search').value, RESULT[tab], settings()), now = Date.now();
     var box = document.createDocumentFragment();
     list.slice(0, shown).forEach(function (x) { box.append(card(x, now)); });
     $('list').replaceChildren(box);
@@ -233,8 +381,60 @@
     $('empty').hidden = !!list.length || busy;
     $('empty').textContent = !data.channels.length
       ? '구독한 채널이 없습니다. 유튜브에서 다른 채널(브랜드 계정)로 구독했다면 여기에 나오지 않을 수 있습니다.'
-      : '조건에 맞는 영상이 없습니다.';
-    if (!busy) status('영상 ' + list.length + '개 · 쇼츠 제외');
+      : $('channel').value || $('search').value ? '조건에 맞는 영상이 없습니다.'
+      : tab === 'kids' ? '아이용 영상이 없습니다. 채널 관리에서 볼 채널을 허용해 주세요.'
+      : tab === 'ask' ? '확인할 영상이 없습니다.' : '영상이 없습니다.';
+    if (!busy) status('영상 ' + list.length + '개 · ' + (tab === 'all' ? '쇼츠 제외'
+      : tab === 'kids' ? '자동 판정은 틀릴 수 있습니다' : '아이용에는 나오지 않는 영상입니다'));
+  }
+
+  // ---------- 채널 관리 ----------
+  var wordsEdited = false;
+  function renderManage() {
+    var s = settings(), box = document.createDocumentFragment();
+    data.channels.forEach(function (c) {
+      var n = { pass: 0, ask: 0, no: 0 };
+      (data.videos[c.id] || []).forEach(function (v) {
+        if (!isShort(v) && v.live !== 'upcoming') n[judgeKids(v, c, s).result]++;
+      });
+      var row = el('div', 'row'), pick = el('fieldset', 'pick'), now = s.channels[c.id] || 'auto';
+      pick.setAttribute('aria-label', c.name);
+      [['allow', '아이 허용'], ['auto', '자동 판정'], ['block', '아이 차단']].forEach(function (o) {
+        var l = el('label'), i = el('input');
+        i.type = 'radio'; i.name = 'ch-' + c.id; i.checked = now === o[0];
+        i.dataset.key = c.id + ' ' + o[0];
+        i.onchange = function () { change({ type: 'channel', id: c.id, value: o[0] }); };
+        l.append(i, el('span', '', o[1]));
+        pick.append(l);
+      });
+      row.append(el('b', '', c.name), el('span', 'sub', '아이용 ' + n.pass + ' · 확인 필요 ' + n.ask + ' · 제외 ' + n.no), pick);
+      box.append(row);
+    });
+    $('channels').replaceChildren(box);
+    $('onlyAllowed').checked = s.onlyAllowed;
+    if (!wordsEdited) {   // 고치는 중이면 덮어쓰지 않습니다
+      var w = s.words || DEFAULT_WORDS;
+      $('badWords').value = w.bad.join(', '); $('goodWords').value = w.good.join(', ');
+    }
+    renderHidden(s);
+  }
+  function renderHidden(s) {
+    var titles = {}, box = document.createDocumentFragment();
+    data.channels.forEach(function (c) { (data.videos[c.id] || []).forEach(function (v) { titles[v.id] = v.title; }); });
+    s.hidden.slice().reverse().forEach(function (id) {
+      var row = el('div', 'row'), acts = el('div', 'acts');
+      acts.append(action('다시 보이기', titles[id] || id, { type: 'hide', id: id, value: false }));
+      row.append(el('span', '', titles[id] || '오래되어 지금 목록에 없는 영상'), acts);
+      box.append(row);
+    });
+    if (!s.hidden.length) box.append(el('p', 'sub', '숨긴 영상이 없습니다.'));
+    $('hiddenList').replaceChildren(box);
+  }
+  function action(text, about, c) {
+    var b = el('button', '', text);
+    b.setAttribute('aria-label', text + ': ' + about);
+    b.onclick = function () { change(c); };
+    return b;
   }
   function metaText(x, now) { return x.channel + ' · ' + agoText(x.v.at, now); }
   function card(x, now) {
@@ -246,7 +446,15 @@
     else if (x.v.sec) t.append(el('span', 'len', lengthText(x.v.sec)));
     b.append(t, el('span', 'title', x.v.title), el('span', 'meta sub', metaText(x, now)));
     b.onclick = function () { play(x, b); };
-    return b;
+    if (tab === 'all') return b;
+    var box = el('div'), acts = el('div', 'acts');
+    if (tab === 'ask') {
+      acts.append(action('채널 허용', x.channel, { type: 'channel', id: x.channelId, value: 'allow' }),
+        action('채널 차단', x.channel, { type: 'channel', id: x.channelId, value: 'block' }));
+    }
+    acts.append(action('영상 숨기기', x.v.title, { type: 'hide', id: x.v.id, value: true }));
+    box.append(b, el('span', 'meta sub', x.why), acts);
+    return box;
   }
 
   // ---------- 재생 ----------
@@ -311,11 +519,25 @@
   });
 
   // ---------- 시작 ----------
-  $('btnRefresh').onclick = refresh;
+  $('btnRefresh').onclick = function () { refresh(); loadSettings(); };
+  document.querySelectorAll('[data-tab]').forEach(function (b) {
+    b.onclick = function () { tab = b.dataset.tab; shown = PAGE; render(); scrollTo(0, 0); };
+  });
+  $('onlyAllowed').onchange = function () { change({ type: 'onlyAllowed', value: this.checked }); };
+  $('badWords').oninput = $('goodWords').oninput = function () { wordsEdited = true; };
+  $('wordForm').onsubmit = function (e) {
+    e.preventDefault();
+    wordsEdited = false;
+    change({ type: 'words', value: { bad: splitWords($('badWords').value), good: splitWords($('goodWords').value) } });
+    status('단어를 저장했습니다');
+  };
+  $('btnWordsReset').onclick = function () { wordsEdited = false; change({ type: 'words', value: null }); };
   $('btnClose').onclick = closePlayer;
   $('channel').onchange = $('search').oninput = function () { shown = PAGE; renderList(); };
   $('more').onclick = function () { shown += PAGE; renderList(); };
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePlayer(); });
+  render();
+  cacheGet(SETTINGS_KEY).then(function (s) { if (s && !saved) { saved = s; render(); } loadSettings(); });
   cacheGet(CACHE_KEY).then(function (c) {
     if (c && !data) { data = c; render(); }
     if (!c || Date.now() - c.at > FRESH_MS) refresh();

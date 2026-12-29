@@ -5,6 +5,8 @@
  */
 
 var UPLOADS_PER_CHANNEL = 50;   // 채널마다 가져올 최신 영상 수 (최대 50)
+var DESC_LEN = 500;             // 유아 단어를 찾을 설명 글자 수. 길면 받는 시간이 늘어납니다
+var PIECE_LEN = 2500;           // 설정을 나눠 저장하는 글자 수 (값 하나가 9KB까지, 한글은 글자당 3바이트)
 
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('Index')
@@ -49,7 +51,9 @@ function getUploads(channelIds) {
   for (var i = 0; i < all.length; i += 50) {
     (YouTube.Videos.list('snippet,contentDetails,status,player', {
       id: all.slice(i, i + 50).join(','), maxHeight: 720   // 크기를 지정해야 화면 비율이 옵니다
-    }).items || []).forEach(function (v) { byId[v.id] = slimVideo_(v); });
+    }).items || []).forEach(function (v) {
+      if (!v.status || v.status.privacyStatus !== 'private') byId[v.id] = slimVideo_(v);
+    });
   }
   return lists.map(function (l) {
     return {
@@ -76,6 +80,7 @@ function slimVideo_(v) {
   return {
     id: v.id,
     title: sn.title,
+    desc: (sn.description || '').slice(0, DESC_LEN),
     at: sn.publishedAt,
     sec: parseDuration_(cd.duration),
     w: Number(p.embedWidth) || null,
@@ -93,4 +98,50 @@ function parseDuration_(s) {
   var m = String(s || '').match(/^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/);
   if (!m) return 0;
   return (+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0);
+}
+
+// ---------- 부모 설정 (내 계정에 저장해 기기끼리 함께 씁니다) ----------
+
+/**
+ * { channels: {채널ID: 'allow'|'block'}, hidden: [영상ID], words: {bad:[], good:[]} 또는 null(기본 단어), onlyAllowed: 허용한 채널만 }
+ */
+function getSettings() {
+  var all = PropertiesService.getUserProperties().getProperties(), text = '';
+  for (var i = 0; i < Number(all.count || 0); i++) text += all['part' + i];
+  return text ? JSON.parse(text) : { channels: {}, hidden: [], words: null, onlyAllowed: false };
+}
+
+/** 바뀐 것 하나만 받아 저장합니다. 두 기기에서 동시에 바꿔도 서로 지우지 않습니다. */
+function changeSettings(change) {
+  var lock = LockService.getUserLock();
+  lock.waitLock(20000);
+  try {
+    var next = applyChange_(getSettings(), change);
+    var text = JSON.stringify(next), parts = {}, n = 0;
+    for (var i = 0; i < text.length; i += PIECE_LEN) parts['part' + n++] = text.slice(i, i + PIECE_LEN);
+    parts.count = String(n);
+    PropertiesService.getUserProperties().setProperties(parts, true);   // true: 예전 조각은 지웁니다
+    return next;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Index.html의 applyChange와 같은 규칙입니다. 한쪽을 고치면 다른 쪽도 고쳐야 합니다(테스트가 비교합니다). */
+function applyChange_(s, c) {
+  var next = JSON.parse(JSON.stringify(s));
+  if (c.type === 'channel') {
+    if (c.value === 'allow' || c.value === 'block') next.channels[c.id] = c.value;
+    else delete next.channels[c.id];
+  } else if (c.type === 'hide') {
+    next.hidden = next.hidden.filter(function (id) { return id !== c.id; });
+    if (c.value) next.hidden.push(c.id);
+  } else if (c.type === 'words') {
+    next.words = c.value;
+  } else if (c.type === 'onlyAllowed') {
+    next.onlyAllowed = !!c.value;
+  } else {
+    throw new Error('알 수 없는 설정입니다: ' + c.type);
+  }
+  return next;
 }
