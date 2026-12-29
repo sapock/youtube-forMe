@@ -11,11 +11,13 @@ window.err=()=>s({event:'onError',info:153});}});</script>`;
 // 가짜 서버와 가짜 유튜브를 붙인 화면을 엽니다. real: true면 재생만 진짜 유튜브로 합니다
 module.exports = async (opts = {}) => {
   const b = await chromium.launch(), c = await b.newContext({ viewport: opts.viewport || { width: 390, height: 844 } }), p = await c.newPage();
+  p.setDefaultTimeout(8000);
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   const seen = {};
   await c.route('**/*', async r => {
     const u = r.request().url();
     if (u.startsWith('https://app.test')) return r.fulfill({ contentType: 'text/html', body: html });
+    if (u.includes('yt3.test')) return r.abort();
     if (opts.real) return r.continue();
     if (u.includes('/embed/')) { seen.referer = await r.request().headerValue('referer'); return r.fulfill({ contentType: 'text/html', body: fakePlayer }); }
     if (u.includes('ytimg')) return r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#7aa5d8"/></svg>' });

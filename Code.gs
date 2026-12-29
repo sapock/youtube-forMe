@@ -8,9 +8,12 @@ var UPLOADS_PER_CHANNEL = 50;   // 채널마다 가져올 최신 영상 수 (최
 var DESC_LEN = 500;             // 유아 단어를 찾을 설명 글자 수. 길면 받는 시간이 늘어납니다
 var PIECE_LEN = 2500;           // 설정을 나눠 저장하는 글자 수 (값 하나가 9KB까지, 한글은 글자당 3바이트)
 
+var ICON_URL = 'https://raw.githubusercontent.com/sapock/youtube-forMe/main/icon.png';
+
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('Index')
     .setTitle('우리집 유튜브')
+    .setFaviconUrl(ICON_URL)   // 탭·바로가기 아이콘
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 

@@ -10,8 +10,8 @@ const assert = require('assert'), open = require('./fake');
   const n = await frame().evaluate(() => { const a = [...document.querySelectorAll('a[target=_blank]')]; a.forEach(x => x.click()); return a.length; });
   assert.ok(n > 0, '시험할 링크가 있음'); await p.waitForTimeout(1500);
   assert.equal(c.pages().length, 1, '새 창 막힘'); assert.equal(p.url(), 'https://app.test/');
-  // 끝까지 가면 진짜 신호로 닫힘
+  // 끝까지 가면 진짜 신호로 플레이어를 치움
   await frame().evaluate(() => { const v = document.querySelector('video'); v.currentTime = v.duration - 1; v.play(); });
-  await p.waitForSelector('#player', { state: 'hidden', timeout: 15000 });
+  await p.waitForSelector('#end', { timeout: 15000 }); assert.equal(await p.locator('iframe').count(), 0);
   await b.close(); console.log('진짜 유튜브 확인 통과 (링크 ' + n + '개 막음)');
 })().catch(e => { console.error(e); process.exit(1); });
