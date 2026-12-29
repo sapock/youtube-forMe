@@ -69,3 +69,53 @@ test('채널 하나가 실패해도 나머지는 받고, 영상 정보는 50개�
   assert.deepEqual(r.map(c => [c.videos.length, !!c.error]), [[49, false], [50, false], [0, false], [0, true], [0, true]]);
   assert.deepEqual(sizes, [50, 50]);
 });
+
+const S = o => ({ channels: {}, hidden: [], words: null, onlyAllowed: false, ...o });
+test('아이용 판정: 위에서부터 차례로', () => {
+  const ch = { id: 'A', name: '채널' };
+  const j = (o, s, c) => ctx.judgeKids({ id: 'v', title: '블록 놀이', desc: '', sec: 300, w: 1280, h: 720, kids: true, adult: false, embed: true, ...o }, c || ch, S(s));
+  const is = (r, want, why) => { assert.equal(r.result, want, why); };
+  const allow = { channels: { A: 'allow' } }, block = { channels: { A: 'block' } };
+  is(j({}, allow), 'pass', '허용한 채널');
+  for (const [o, why] of [[{ sec: 30, w: 405 }, '쇼츠'], [{ adult: true }, '연령 제한'], [{ embed: false }, '재생 불가'], [{ kids: false }, '아동용 아님'], [{ kids: null }, '아동용 모름']])
+    is(j(o, allow), 'no', '허용한 채널이어도 제외: ' + why);
+  is(j({}, { ...allow, hidden: ['v'] }), 'no', '숨긴 영상');
+  is(j({ title: '동요' }, block), 'no', '차단한 채널');
+  is(j({ title: '좀비 동요' }, allow), 'pass', '허용한 채널에는 단어를 쓰지 않음');
+  is(j({ title: '좀비 동요' }), 'no', '빼는 단어가 유아 단어보다 먼저');
+  is(j({ title: '마인 크래프트 동요' }), 'no', '띄어 쓴 단어');
+  is(j({ title: 'ZOMBIE 동요' }), 'no', '대문자');
+  is(j({ title: '동요 모음' }), 'pass'); is(j({ desc: 'Nursery rhymes' }), 'pass', '설명');
+  is(j({}, {}, { id: 'A', name: '핑크퐁 TV' }), 'pass', '채널 이름');
+  is(j({ title: '동요'.normalize('NFD') }), 'pass', '자모가 풀린 제목');
+  is(j({ desc: '좀비 동요' }), 'pass', '빼는 단어는 제목만 봄');
+  is(j({}), 'ask', '단어 없음');
+  is(j({ title: '동요' }, { onlyAllowed: true }), 'ask', '허용한 채널만');
+  is(j({}, { ...allow, onlyAllowed: true }), 'pass');
+  is(j({ title: '블록' }, { words: { bad: [], good: ['블록'] } }), 'pass', '바꾼 단어');
+  is(j({ title: '동요' }, { words: { bad: [''], good: [''] } }), 'ask', '빈 단어는 무시');
+});
+test('설정 저장: 나눠 담고 합치기, 화면과 서버 규칙이 같음', () => {
+  let props = {};
+  ctx.PropertiesService = { getUserProperties: () => ({ getProperties: () => ({ ...props }),
+    setProperties: (p, clear) => { assert.equal(clear, true); props = { ...p }; for (const v of Object.values(p)) assert.ok(Buffer.byteLength(v) <= 9000); } }) };
+  ctx.LockService = { getUserLock: () => ({ waitLock() {}, releaseLock() {} }) };
+  let local = plain(ctx.getSettings());
+  assert.deepEqual(local, S());
+  const changes = [
+    { type: 'channel', id: 'A', value: 'allow' }, { type: 'channel', id: 'B', value: 'block' }, { type: 'channel', id: 'A', value: 'auto' },
+    { type: 'hide', id: 'v1', value: true }, { type: 'hide', id: 'v1', value: true }, { type: 'hide', id: 'v2', value: true }, { type: 'hide', id: 'v1', value: false },
+    { type: 'words', value: { bad: Array.from({ length: 2000 }, (_, i) => '가나다' + i), good: [] } }, { type: 'onlyAllowed', value: true }
+  ];
+  for (const c of changes) {
+    local = plain(ctx.applyChange(local, c));
+    assert.deepEqual(plain(ctx.changeSettings(c)), local);
+    assert.deepEqual(plain(ctx.getSettings()), local);
+  }
+  assert.ok(Number(props.count) > 1);
+  ctx.changeSettings({ type: 'words', value: null });
+  assert.equal(props.count, '1'); assert.equal(props.part1, undefined);
+  assert.deepEqual(plain(ctx.getSettings()), S({ channels: { B: 'block' }, hidden: ['v2'], onlyAllowed: true }));
+  assert.throws(() => ctx.changeSettings({ type: '?' }));
+});
+test('단어 나누기', () => assert.deepEqual(plain(ctx.splitWords(' 가, 나\n\n가,,다 ')), ['가', '나', '다']));
