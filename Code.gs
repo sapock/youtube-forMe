@@ -22,7 +22,8 @@ function getSubscriptions() {
       mine: true, maxResults: 50, order: 'alphabetical', pageToken: token || undefined
     });
     (res.items || []).forEach(function (s) {
-      channels.push({ id: s.snippet.resourceId.channelId, name: s.snippet.title });
+      var pic = (s.snippet.thumbnails || {})['default'];
+      channels.push({ id: s.snippet.resourceId.channelId, name: s.snippet.title, pic: pic ? pic.url : '' });
     });
     token = res.nextPageToken;
   } while (token);
