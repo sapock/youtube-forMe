@@ -17,6 +17,8 @@
 | #3 | 아이용 판정, 채널 허용/차단, 확인 필요, 숨기기, 설정 공유 |
 | #4 | 아이 모드, 유튜브 느낌의 색과 배치, 채널 사진 |
 | #5 | 곰 아이콘, 재생 화면 아래 다른 영상, 끝나면 "다시 보기", README 마무리 |
+| #6 | 인수인계 문서 |
+| #7 | 아이 모드 영상 순서 섞기와 새로고침 버튼 |
 
 ### 다음 할 일: 사용자에게 결과를 받아 고친다
 
@@ -49,7 +51,7 @@ npx playwright install chromium
 ### 코드 지도
 
 - `Code.gs`: `getSubscriptions`, `getUploads`(채널 10개씩), `getSettings`, `changeSettings`(바뀐 것 하나만 저장). 나머지는 내부 함수
-- `Index.html`의 `<script id="judge">`: 순수 함수. `isShort`, `judgeKids`, `applyChange`, `pickVideos`, `nextVideos`, 글자 만들기. 테스트가 이 블록만 떼어 실행하므로 `id`를 바꾸지 않는다
+- `Index.html`의 `<script id="judge">`: 순수 함수. `isShort`, `judgeKids`, `applyChange`, `pickVideos`, `shuffle`, `nextVideos`, 글자 만들기. 테스트가 이 블록만 떼어 실행하므로 `id`를 바꾸지 않는다
 - `Index.html`의 둘째 스크립트: 서버 호출 대기열, 저장, 부모 설정, 새로 받기, 목록, 채널 관리, 재생, 아이 모드, 시작 순서로 있다
 - 서버가 보내는 영상 값의 모양을 바꾸면 `CACHE_KEY`의 번호를 올린다. 안 올리면 기기에 저장된 옛 모양을 읽는다
 - 아이 모드에서 숨기는 것은 CSS의 `body.kid` 규칙이다. 부모용 요소를 새로 넣으면 여기에도 넣고 `test/kid.js`의 `parentUi`에도 넣는다
@@ -200,6 +202,7 @@ API에 "쇼츠" 표시는 없다. 유튜브 기준은 정사각형이나 세로 
 
 - 코드를 고치면 테스트를 모두 통과시킨 뒤 PR을 만들고 **merge까지 직접 한다** (2026-12-29)
 - 구독은 개인 계정으로 했다
+- 아이 모드만 순서를 섞는다. 앱을 열 때와 아이 모드의 새로고침을 누를 때만 바뀐다. 부모 화면은 최신순
 - 아이 모드 기본값은 자동 판정도 포함한다
 - 아이 기기는 안드로이드 휴대폰/태블릿이다. README의 아이 모드 안내는 Android 화면 고정을 중심으로 쓴다
 - 레포는 `sapock/youtube-forMe`

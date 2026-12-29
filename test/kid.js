@@ -57,6 +57,12 @@ const assert = require('assert'), open = require('./fake');
   // 허용한 채널이 없으면 자동 판정을 통과한 영상으로 채움. 휴대폰에서는 목록을 내려도 영상이 위에 남음
   await p.evaluate(() => { localStorage.fail = '{}'; localStorage.settings = '{"channels":{},"hidden":[],"words":{"bad":[],"good":["영상"]},"onlyAllowed":false}'; });
   await p.reload(); await p.waitForFunction(() => document.querySelectorAll('#list .video').length > 3);
+  // 순서: 섞여 있고, 새로고침을 누르면 바뀌고, 뒤에서 새로 받거나 재생해도 그대로. 다시 열면 바뀜
+  const order = async () => (await p.locator('#list .title').allTextContents()).join('|'), o1 = await order();
+  await p.waitForFunction(() => !document.getElementById('btnRefresh').disabled); assert.equal(await order(), o1, '새로 받아도 순서 유지');
+  await p.click('#btnShuffle'); const o2 = await order(); assert.notEqual(o2, o1); await sealed('새로고침');
+  await p.click('#list .video >> nth=0'); await playing(); await p.click('#btnClose'); assert.equal(await order(), o2, '재생하고 와도 유지');
+  await p.reload(); await p.waitForFunction(() => document.querySelectorAll('#list .video').length > 3); assert.notEqual(await order(), o2, '다시 열면 바뀜');
   await p.click('#list .video >> nth=0'); await playing(); assert.equal(await next.count(), 40); await noScroll();
   await p.evaluate(() => { document.getElementById('player').scrollTop = 500; }); await shot('kid-phone-play');
   assert.ok(await p.evaluate(() => { const r = document.getElementById('frame').getBoundingClientRect(); return r.top >= 0 && r.bottom < innerHeight / 2; }));
